@@ -1,4 +1,4 @@
-From ffa9c87c66536fb30a6dc758bd55c70b33a59981 Mon Sep 17 00:00:00 2001
+From ad9f03a785d97b91c178c6b22c7116d36fd9bf19 Mon Sep 17 00:00:00 2001
 From: cn <cn@local>
 Date: Fri, 20 Nov 2026 11:16:32 +0800
 Subject: [PATCH] Add China (CN) region support
@@ -34,7 +34,7 @@ into World of Warcraft: Forever on NetEase's Chinese realms.
  .../ui/screen/wow/WoWForeverScreen.kt         | 235 ++++++++++--------
  .../ui/screen/wow/WowClientDownloader.kt      |  62 +++--
  .../screen/wow/auth/BattleNetBrowserLogin.kt  |  67 +++--
- .../ui/screen/wow/auth/BattleNetWebDialog.kt  |  46 +++-
+ .../ui/screen/wow/auth/BattleNetWebDialog.kt  |  41 ++-
  .../ui/screen/wow/auth/BgsClient.kt           |  21 +-
  .../ui/screen/wow/auth/BrowserAuthUrl.kt      |  14 +-
  .../java/app/gamenative/utils/AppUpdater.kt   |   2 +
@@ -43,10 +43,10 @@ into World of Warcraft: Forever on NetEase's Chinese realms.
  app/src/main/res/values-zh-rCN/strings.xml    |   2 +-
  .../wow/auth/BattleNetBrowserLoginTest.kt     |  29 ++-
  tools/wow-session-bridge/bridge.c             |   2 +-
- 15 files changed, 318 insertions(+), 201 deletions(-)
+ 15 files changed, 313 insertions(+), 201 deletions(-)
 
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 909e500..cc72660 100644
+index a8c4502..962ab7b 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -38,7 +38,7 @@ android {
@@ -59,7 +59,7 @@ index 909e500..cc72660 100644
          minSdk = 26
  
 @@ -49,6 +49,7 @@ android {
-         versionName = "2.4.6"
+         versionName = "2.4.7"
  
          buildConfigField("boolean", "GOLD", "false")
 +        buildConfigField("boolean", "CN_EDITION", "true")
@@ -125,7 +125,7 @@ index 1c7eb9a..f3ece43 100644
  }
  
 diff --git a/app/src/main/java/app/gamenative/ui/screen/wow/WoWForeverScreen.kt b/app/src/main/java/app/gamenative/ui/screen/wow/WoWForeverScreen.kt
-index 32a20cb..230782f 100644
+index 0781b8f..bc806f8 100644
 --- a/app/src/main/java/app/gamenative/ui/screen/wow/WoWForeverScreen.kt
 +++ b/app/src/main/java/app/gamenative/ui/screen/wow/WoWForeverScreen.kt
 @@ -89,7 +89,7 @@ object WoWLauncherState {
@@ -754,7 +754,7 @@ index 32a20cb..230782f 100644
                      fontSize = 11.sp,
                      color = WowSubtle,
                  )
-@@ -1248,7 +1266,7 @@ internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int
+@@ -1258,7 +1276,7 @@ internal fun fitScreenSize(baseSize: String, windowWidth: Int, windowHeight: Int
  private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, screenSize: String, onStatus: (String) -> Unit): String {
      installBundledComponents(context, onStatus)
  
@@ -763,7 +763,7 @@ index 32a20cb..230782f 100644
      try {
          ensureGameConfig(gameRoot, screenSize, GameRegion.saved(context))
      } catch (e: Exception) {
-@@ -1261,23 +1279,23 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
+@@ -1271,23 +1289,23 @@ private fun prepareLaunch(context: Context, gameRoot: File, gpu: GpuProfile, scr
          try {
              WowClientDownloader.download(gameRoot, GameRegion.current(context, gameRoot.path).cdnRegion, onStatus)
          } catch (e: Exception) {
@@ -791,7 +791,7 @@ index 32a20cb..230782f 100644
      // Written last, so the password isn't on disk during the client download or container setup.
      if (BattleNetBrowserLogin.enabled(context)) {
          // Even an empty login.txt can select the password path instead of the launcher session.
-@@ -1296,7 +1314,7 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String,
+@@ -1306,7 +1324,7 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String,
      val envVars = "WRAPPER_MAX_IMAGE_COUNT=0 ZINK_DESCRIPTORS=lazy ZINK_DEBUG=compact,deck_emu MESA_SHADER_CACHE_DISABLE=false MESA_SHADER_CACHE_MAX_SIZE=512MB mesa_glthread=true WINEESYNC=0 MESA_VK_WSI_PRESENT_MODE=mailbox TU_DEBUG=${gpu.tuDebug} VKD3D_SHADER_MODEL=6_0 PULSE_LATENCY_MSEC=144 ${WowMachineIdentity.HOSTNAME_ENV}=${identity.computerName}$samsungEnv"
      return JSONObject().apply {
          put("id", CONTAINER_ID)
@@ -800,7 +800,7 @@ index 32a20cb..230782f 100644
          put("screenSize", screenSize)
          put("envVars", envVars)
          put("graphicsDriver", "Wrapper")
-@@ -1308,7 +1326,7 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String,
+@@ -1318,7 +1336,7 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String,
          put("wineVersion", "$PROTON_VERSION-1")
          put("containerVariant", "bionic")
          put("fexcoreVersion", "2609-0")
@@ -809,7 +809,7 @@ index 32a20cb..230782f 100644
          put("executablePath", "G:\\$FLAVOR_DIR\\$EXE_NAME")
          put("execArgs", "-d3d11")
          put("showFPS", true)
-@@ -1324,8 +1342,8 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String,
+@@ -1334,8 +1352,8 @@ private fun containerConfig(gameRoot: File, gpu: GpuProfile, screenSize: String,
  private val CONFIG_DEFAULTS = linkedMapOf(
      "agentUID" to "\"$TARGET_PRODUCT\"",
      "gxApi" to "\"D3D11\"",
@@ -820,7 +820,7 @@ index 32a20cb..230782f 100644
      "gxMaximize" to "\"1\"",
      "graphicsQuality" to "\"0\"",
      "ResampleQuality" to "\"0\"",
-@@ -1380,7 +1398,12 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
+@@ -1390,7 +1408,12 @@ internal fun ensureGameConfig(root: File, screenSize: String, region: GameRegion
          configWtf.writeText(CONFIG_DEFAULTS.entries.joinToString("\n") { "SET ${it.key} ${it.value}" } + "\n")
      }
  
@@ -834,7 +834,7 @@ index 32a20cb..230782f 100644
          RESOLUTION_KEYS.associateWith { "\"$screenSize\"" }
      val forcedLines = forced.map { (key, value) -> "SET $key $value" }
      val original = configWtf.readLines()
-@@ -1409,8 +1432,8 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
+@@ -1419,8 +1442,8 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
  
      val protonDir = File(ImageFs.getSharedProtonDir(context), PROTON_VERSION)
      if (!File(protonDir, "profile.json").exists() || !File(protonDir, "bin/wine").exists()) {
@@ -845,7 +845,7 @@ index 32a20cb..230782f 100644
          File(protonDir, "bin").listFiles()?.forEach {
              it.setExecutable(true, false)
              it.setReadable(true, false)
-@@ -1419,7 +1442,7 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
+@@ -1429,7 +1452,7 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
  
      val dxvkDir = File(ContentsManager.getContentTypeDir(context, ContentProfile.ContentType.CONTENT_TYPE_DXVK), DXVK_VERSION)
      if (!File(dxvkDir, "profile.json").exists()) {
@@ -854,7 +854,7 @@ index 32a20cb..230782f 100644
          if (!extractBundledWcp(context, "dxvk-$DXVK_VERSION.wcp", dxvkDir)) Timber.e("Failed to extract DXVK")
      }
  
-@@ -1430,7 +1453,7 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
+@@ -1440,7 +1463,7 @@ private fun installBundledComponents(context: Context, onStatus: (String) -> Uni
  private fun installDriver(context: Context, driverName: String, assetZip: String, onStatus: (String) -> Unit) {
      val driverDir = File(context.filesDir, "contents/adrenotools/$driverName")
      if (File(driverDir, "meta.json").exists()) return
@@ -1092,7 +1092,7 @@ index 557529c..f37a963 100644
              }
          } finally {
 diff --git a/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetBrowserLogin.kt b/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetBrowserLogin.kt
-index 8a39be2..18027fa 100644
+index 4bc851d..d1d3231 100644
 --- a/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetBrowserLogin.kt
 +++ b/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetBrowserLogin.kt
 @@ -51,8 +51,11 @@ internal object BattleNetBrowserLogin {
@@ -1252,7 +1252,7 @@ index 8a39be2..18027fa 100644
      private fun diag(attempt: Attempt, message: String) {
          runCatching {
              attempt.log.parentFile?.mkdirs()
-@@ -277,7 +298,7 @@ internal object BattleNetBrowserLogin {
+@@ -281,7 +302,7 @@ internal object BattleNetBrowserLogin {
          if (active !== attempt || attempt.cancelled) return
          if (mutableUi.value !is Ui.Idle && mutableUi.value !is Ui.Failed) {
              mutableUi.value = Ui.Failed(
@@ -1261,7 +1261,7 @@ index 8a39be2..18027fa 100644
              )
          }
          cancel(preserveFailure = true)
-@@ -324,7 +345,7 @@ internal fun BattleNetBrowserLoginHost() {
+@@ -328,7 +349,7 @@ internal fun BattleNetBrowserLoginHost() {
          )
          else -> AlertDialog(
              onDismissRequest = { BattleNetBrowserLogin.abort(current) },
@@ -1270,7 +1270,7 @@ index 8a39be2..18027fa 100644
              text = { Text(when (current) {
                  is BattleNetBrowserLogin.Ui.Waiting -> current.text
                  is BattleNetBrowserLogin.Ui.Failed -> current.text
-@@ -332,7 +353,7 @@ internal fun BattleNetBrowserLoginHost() {
+@@ -336,7 +357,7 @@ internal fun BattleNetBrowserLoginHost() {
              }) },
              confirmButton = {
                  TextButton(onClick = { BattleNetBrowserLogin.abort(current) }) {
@@ -1280,7 +1280,7 @@ index 8a39be2..18027fa 100644
              },
          )
 diff --git a/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetWebDialog.kt b/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetWebDialog.kt
-index a444d50..d365c1f 100644
+index c0309d1..5bb0823 100644
 --- a/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetWebDialog.kt
 +++ b/app/src/main/java/app/gamenative/ui/screen/wow/auth/BattleNetWebDialog.kt
 @@ -9,6 +9,8 @@ import android.webkit.WebResourceRequest
@@ -1314,19 +1314,23 @@ index a444d50..d365c1f 100644
              webViewClient = object : WebViewClient() {
                  private fun fail(view: WebView, message: String) {
                      view.stopLoading()
-@@ -88,14 +96,24 @@ internal fun BattleNetWebDialog(
-                     val ticket = BrowserAuthUrl.ticket(address)
-                     if (ticket != null) {
-                         view.stopLoading()
--                        if (completed.compareAndSet(false, true)) ticketCallback(ticket) else ticket.fill(0)
-+                        if (completed.compareAndSet(false, true)) {
-+                            BattleNetBrowserLogin.noteFromDialog("网页登录回调拿到 ST 票据")
-+                            ticketCallback(ticket)
-+                        } else {
-+                            ticket.fill(0)
-+                        }
-                         return true
-                     }
+@@ -87,18 +95,28 @@ internal fun BattleNetWebDialog(
+                 private fun takeTicket(view: WebView, address: String): Boolean {
+                     val ticket = BrowserAuthUrl.ticket(address) ?: return false
+                     view.stopLoading()
+-                    if (completed.compareAndSet(false, true)) ticketCallback(ticket) else ticket.fill(0)
++                    if (completed.compareAndSet(false, true)) {
++                        BattleNetBrowserLogin.noteFromDialog("网页登录回调拿到 ST 票据")
++                        ticketCallback(ticket)
++                    } else {
++                        ticket.fill(0)
++                    }
+                     return true
+                 }
+ 
+                 private fun navigate(view: WebView, address: String): Boolean {
+                     if (completed.get()) return true
+                     if (takeTicket(view, address)) return true
 -                    if (!BrowserAuthUrl.isNavigationUrl(address)) {
 -                        fail(view, "Sign-in tried to open an unsupported address. Cancel and try again.")
 +                    if (!BrowserAuthUrl.isNavigationUrl(address, BattleNetBrowserLogin.isChinaFlow())) {
@@ -1342,7 +1346,7 @@ index a444d50..d365c1f 100644
                      return false
                  }
  
-@@ -104,13 +122,19 @@ internal fun BattleNetWebDialog(
+@@ -107,13 +125,19 @@ internal fun BattleNetWebDialog(
                      return navigate(view, request.url.toString())
                  }
  
@@ -1363,21 +1367,17 @@ index a444d50..d365c1f 100644
                          // No network request is made to the localhost callback or another unapproved origin.
                          return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                      }
-@@ -123,13 +147,20 @@ internal fun BattleNetWebDialog(
-                 }
- 
-                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
--                    if (request.isForMainFrame && !completed.get()) fail(view, "The sign-in page could not load. Check your connection and try again.")
-+                    if (request.isForMainFrame && !completed.get()) {
-+                        fail(
-+                            view,
-+                            "登录页加载失败（${error.errorCode} ${error.description}）。请检查网络后重试。",
-+                        )
-+                    }
+@@ -132,7 +156,7 @@ internal fun BattleNetWebDialog(
+                     // all the same, and passes the same strict check as any other navigation.
+                     if (takeTicket(view, request.url.toString())) return
+                     // The error code and name only, never the URL: they are what a bug report needs.
+-                    fail(view, "The sign-in page could not load (${error.description}, code ${error.errorCode}). Check your connection and try again.")
++                    fail(view, "登录页加载失败（${error.errorCode} ${error.description}）。请检查网络后重试。")
                  }
  
                  override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-                     if (request.isForMainFrame && !completed.get()) fail(view, "Battle.net could not complete this sign-in page. Try again later.")
+@@ -141,6 +165,8 @@ internal fun BattleNetWebDialog(
+                     fail(view, "Battle.net could not complete this sign-in page (HTTP ${errorResponse.statusCode}). Try again later.")
                  }
              }
 +            // 国服登录会跨域跳转（battlenet.com.cn → 网易通行证），第三方 Cookie 必须放行。
@@ -1385,7 +1385,7 @@ index a444d50..d365c1f 100644
              loadUrl(url)
          }
      }
-@@ -144,6 +175,7 @@ internal fun BattleNetWebDialog(
+@@ -155,6 +181,7 @@ internal fun BattleNetWebDialog(
      }
      val cancel = {
          if (completed.compareAndSet(false, true)) {
@@ -1393,7 +1393,7 @@ index a444d50..d365c1f 100644
              webView.stopLoading()
              cancelCallback()
          }
-@@ -153,7 +185,7 @@ internal fun BattleNetWebDialog(
+@@ -164,7 +191,7 @@ internal fun BattleNetWebDialog(
              Column {
                  Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                      Text(origin, modifier = Modifier.weight(1f))
